@@ -656,7 +656,7 @@ export default function App() {
       {/* RENDERIZADO DE MODALES */}
       <WebOrdersModal isOpen={showWebOrdersModal} onClose={() => setShowWebOrdersModal(false)} webOrders={webOrders} onAccept={handleAcceptWebOrder} onReject={handleRejectWebOrder} />
       <WithdrawModal isOpen={showWithdrawModal} onClose={() => setShowWithdrawModal(false)} metrics={metrics} salaryPercentage={salaryPercentage} withdrawInput={withdrawInput} setWithdrawInput={setWithdrawInput} withdrawNote={withdrawNote} setWithdrawNote={setWithdrawNote} withdrawals={withdrawals} onSubmit={handleRegisterWithdrawal} onDelete={handleDeleteWithdrawal} />
-      <BoxesModal
+<BoxesModal
   isOpen={showBoxesModal}
   onClose={() => setShowBoxesModal(false)}
   metrics={metrics}
@@ -665,6 +665,7 @@ export default function App() {
   sales={sales}
   products={products}
   promos={promos}
+  stockEntries={stockEntries}
 />
       <SaleToPayModal saleToPayModal={saleToPayModal} onClose={() => setSaleToPayModal(null)} onMarkAsPaid={handleMarkSaleAsPaid} />
       <ConfirmDeleteSaleModal saleToDeleteConfirm={saleToDeleteConfirm} onClose={() => setSaleToDeleteConfirm(null)} onDelete={handleDeleteSale} />
