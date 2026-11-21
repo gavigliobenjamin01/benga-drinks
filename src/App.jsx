@@ -23,7 +23,6 @@ import InventoryTab from "./components/tabs/InventoryTab";
 import PromosTab from "./components/tabs/PromosTab";
 import ClientsTab from "./components/tabs/ClientsTab";
 import StockEntryTab from "./components/tabs/StockEntryTab";
-F
 // MODALES COMPONENTIZADOS
 import WebOrdersModal from './components/modals/WebOrdersModal';
 import WithdrawModal from './components/modals/WithdrawModal';
