@@ -23,7 +23,7 @@ import InventoryTab from "./components/tabs/InventoryTab";
 import PromosTab from "./components/tabs/PromosTab";
 import ClientsTab from "./components/tabs/ClientsTab";
 import StockEntryTab from "./components/tabs/StockEntryTab";
-
+F
 // MODALES COMPONENTIZADOS
 import WebOrdersModal from './components/modals/WebOrdersModal';
 import WithdrawModal from './components/modals/WithdrawModal';
@@ -656,7 +656,16 @@ export default function App() {
       {/* RENDERIZADO DE MODALES */}
       <WebOrdersModal isOpen={showWebOrdersModal} onClose={() => setShowWebOrdersModal(false)} webOrders={webOrders} onAccept={handleAcceptWebOrder} onReject={handleRejectWebOrder} />
       <WithdrawModal isOpen={showWithdrawModal} onClose={() => setShowWithdrawModal(false)} metrics={metrics} salaryPercentage={salaryPercentage} withdrawInput={withdrawInput} setWithdrawInput={setWithdrawInput} withdrawNote={withdrawNote} setWithdrawNote={setWithdrawNote} withdrawals={withdrawals} onSubmit={handleRegisterWithdrawal} onDelete={handleDeleteWithdrawal} />
-      <BoxesModal isOpen={showBoxesModal} onClose={() => setShowBoxesModal(false)} metrics={metrics} salaryPercentage={salaryPercentage} onSalaryPercentageChange={handleSalaryPercentageChange} />
+      <BoxesModal
+  isOpen={showBoxesModal}
+  onClose={() => setShowBoxesModal(false)}
+  metrics={metrics}
+  salaryPercentage={salaryPercentage}
+  onSalaryPercentageChange={handleSalaryPercentageChange}
+  sales={sales}
+  products={products}
+  promos={promos}
+/>
       <SaleToPayModal saleToPayModal={saleToPayModal} onClose={() => setSaleToPayModal(null)} onMarkAsPaid={handleMarkSaleAsPaid} />
       <ConfirmDeleteSaleModal saleToDeleteConfirm={saleToDeleteConfirm} onClose={() => setSaleToDeleteConfirm(null)} onDelete={handleDeleteSale} />
       
