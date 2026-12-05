@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Plus, Trash2, PackageCheck, History, Receipt, DollarSign } from 'lucide-react';
+import { Search, Plus, Trash2, PackageCheck, History, Receipt } from 'lucide-react';
 import { formatCurrency, formatDate } from "../../utils";
 
 export default function StockEntryTab({
@@ -66,21 +66,22 @@ export default function StockEntryTab({
   const calculatedTotal = efctVal + transfVal;
 
   // Cálculo de cuánto sale realmente de la caja del negocio
-  const montoDescuentoCajaReal = 
-    entryPaymentSource === 'caja' // <--- Se corrigió 'entryPaymentSo' a 'entryPaymentSource'
-      ? calculatedTotal 
-      : entryPaymentSource === 'mixto' 
-      ? (parseFloat(entryMontoCajaInput) || 0) 
+  const montoDescuentoCajaReal =
+    calculatedTotal <= 0
+      ? 0
+      : entryPaymentSource === 'caja'
+      ? calculatedTotal
+      : entryPaymentSource === 'mixto'
+      ? parseFloat(entryMontoCajaInput) || 0
       : 0;
 
   const handleConfirmEntry = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     if (typeof handleRegisterStockEntry === 'function') {
       await handleRegisterStockEntry({
-        paymentSource: entryPaymentSource,
+        paymentSource: calculatedTotal === 0 ? 'sin_costo' : entryPaymentSource,
         montoCaja: montoDescuentoCajaReal
       });
-      // Limpiar estados locales
       setEntryPaymentSource('caja');
       setEntryMontoCajaInput('');
     }
@@ -146,7 +147,7 @@ export default function StockEntryTab({
               entryCart.map((item) => (
                 <div key={item.id} className="bg-slate-950 p-3 rounded-2xl border border-slate-800/80 flex items-center justify-between text-xs">
                   <span className="font-medium text-slate-200 truncate flex-1 pr-2">{item.name}</span>
-                  
+
                   <div className="flex items-center gap-1.5 bg-slate-900 px-2 py-1 rounded-xl border border-slate-800">
                     <button
                       onClick={() => updateEntryQty(item.id, -1)}
@@ -180,6 +181,7 @@ export default function StockEntryTab({
                 <label className="text-xs text-emerald-400 block mb-1 font-bold">💵 Pago Efectivo ($):</label>
                 <input
                   type="number"
+                  min="0"
                   step="any"
                   placeholder="0"
                   value={entryEfectivoInput}
@@ -192,6 +194,7 @@ export default function StockEntryTab({
                 <label className="text-xs text-fuchsia-400 block mb-1 font-bold">💳 Pago MP / Transf ($):</label>
                 <input
                   type="number"
+                  min="0"
                   step="any"
                   placeholder="0"
                   value={entryTransferenciaInput}
@@ -201,75 +204,81 @@ export default function StockEntryTab({
               </div>
             </div>
 
-            {/* SELECTOR DE ORIGEN DE FONDOS */}
-            <div className="space-y-2 pt-1 border-t border-slate-800/60">
-              <label className="text-[11px] font-bold text-slate-400 block">
-                ¿De dónde salió la plata de esta compra?
-              </label>
-
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setEntryPaymentSource('caja')}
-                  className={`p-2 rounded-xl border text-[11px] font-bold transition ${
-                    entryPaymentSource === 'caja'
-                      ? 'bg-fuchsia-500 text-slate-950 border-fuchsia-400'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  🏢 100% Negocio
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setEntryPaymentSource('mixto')}
-                  className={`p-2 rounded-xl border text-[11px] font-bold transition ${
-                    entryPaymentSource === 'mixto'
-                      ? 'bg-amber-500 text-slate-950 border-amber-400'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  🔀 Pago Mixto
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setEntryPaymentSource('personal')}
-                  className={`p-2 rounded-xl border text-[11px] font-bold transition ${
-                    entryPaymentSource === 'personal'
-                      ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  👤 100% Mi Plata
-                </button>
+            {/* SELECTOR DE ORIGEN DE FONDOS (O AVISO SIN COSTO EN $0) */}
+            {calculatedTotal === 0 ? (
+              <div className="bg-sky-500/10 border border-sky-500/30 rounded-xl p-2.5 text-[11px] text-sky-300">
+                🧊 <strong>Ingreso sin costo ($ 0):</strong> suma stock y descuenta de reposición sin restar plata de tu caja.
               </div>
+            ) : (
+              <div className="space-y-2 pt-1 border-t border-slate-800/60">
+                <label className="text-[11px] font-bold text-slate-400 block">
+                  ¿De dónde salió la plata de esta compra?
+                </label>
 
-              {/* CAMPO SI SE SELECCIONA PAGO MIXTO */}
-              {entryPaymentSource === 'mixto' && (
-                <div className="bg-slate-950 p-2.5 rounded-xl border border-amber-500/40 space-y-1">
-                  <label className="text-[10px] font-bold text-amber-400 block">
-                    Monto descontado de la CAJA DEL NEGOCIO ($):
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    placeholder="Ej: 50000"
-                    value={entryMontoCajaInput}
-                    onChange={(e) => setEntryMontoCajaInput(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2 text-white font-mono text-xs focus:outline-none focus:border-amber-500"
-                  />
-                  {calculatedTotal > 0 && (
-                    <p className="text-[9px] text-slate-400">
-                      • Tu aporte personal:{' '}
-                      <span className="text-emerald-400 font-bold font-mono">
-                        ${Math.max(0, calculatedTotal - (parseFloat(entryMontoCajaInput) || 0))}
-                      </span>
-                    </p>
-                  )}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEntryPaymentSource('caja')}
+                    className={`p-2 rounded-xl border text-[11px] font-bold transition ${
+                      entryPaymentSource === 'caja'
+                        ? 'bg-fuchsia-500 text-slate-950 border-fuchsia-400'
+                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    🏢 100% Negocio
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setEntryPaymentSource('mixto')}
+                    className={`p-2 rounded-xl border text-[11px] font-bold transition ${
+                      entryPaymentSource === 'mixto'
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    🔀 Pago Mixto
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setEntryPaymentSource('personal')}
+                    className={`p-2 rounded-xl border text-[11px] font-bold transition ${
+                      entryPaymentSource === 'personal'
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                        : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
+                    }`}
+                  >
+                    👤 100% Mi Plata
+                  </button>
                 </div>
-              )}
-            </div>
+
+                {/* CAMPO SI SE SELECCIONA PAGO MIXTO */}
+                {entryPaymentSource === 'mixto' && (
+                  <div className="bg-slate-950 p-2.5 rounded-xl border border-amber-500/40 space-y-1">
+                    <label className="text-[10px] font-bold text-amber-400 block">
+                      Monto descontado de la CAJA DEL NEGOCIO ($):
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      placeholder="Ej: 50000"
+                      value={entryMontoCajaInput}
+                      onChange={(e) => setEntryMontoCajaInput(e.target.value)}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl p-2 text-white font-mono text-xs focus:outline-none focus:border-amber-500"
+                    />
+                    {calculatedTotal > 0 && (
+                      <p className="text-[9px] text-slate-400">
+                        Tu aporte personal:{' '}
+                        <span className="text-emerald-400 font-bold font-mono">
+                          {formatCurrency(Math.max(0, calculatedTotal - (parseFloat(entryMontoCajaInput) || 0)))}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* TOTAL SUMADO EN TIEMPO REAL Y DESCUENTO REAL */}
             <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800/80 flex justify-between items-center text-xs">
@@ -286,11 +295,12 @@ export default function StockEntryTab({
             </div>
 
             <button
-              disabled={entryCart.length === 0 || calculatedTotal <= 0}
+              disabled={entryCart.length === 0 || calculatedTotal < 0}
               onClick={handleConfirmEntry}
               className="w-full bg-fuchsia-500 hover:bg-fuchsia-400 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 font-bold py-3.5 rounded-2xl transition shadow-lg shadow-fuchsia-500/20 flex items-center justify-center gap-2"
             >
-              <PackageCheck className="w-5 h-5" /> Confirmar Ingreso de Stock
+              <PackageCheck className="w-5 h-5" />{' '}
+              {calculatedTotal === 0 ? 'Confirmar Ingreso sin Costo ($ 0)' : 'Confirmar Ingreso de Stock'}
             </button>
           </div>
         </div>
@@ -309,14 +319,20 @@ export default function StockEntryTab({
             {stockEntries.map((entry) => {
               const efct = entry.paidEfectivo ?? (entry.paymentMethod === 'Efectivo' ? entry.totalCost : 0);
               const transf = entry.paidTransferencia ?? (entry.paymentMethod === 'Transferencia' ? entry.totalCost : 0);
+              const isFreeEntry = (entry.totalCost || 0) === 0 || entry.paymentSource === 'sin_costo';
 
               return (
                 <div key={entry.id} className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex items-center justify-between gap-3 text-xs">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                     <span className="font-mono font-bold text-fuchsia-400">{entry.entryId || entry.id}</span>
+                      <span className="font-mono font-bold text-fuchsia-400">{entry.entryId || entry.id}</span>
                       <span className="text-slate-500 text-[11px] font-mono">{formatDate(entry.date)}</span>
-                      
+
+                      {isFreeEntry && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                          🧊 Sin costo
+                        </span>
+                      )}
                       {efct > 0 && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                           💵 Efct: {formatCurrency(efct)}

@@ -192,7 +192,7 @@ export function useAppData() {
     );
     const totalExpenses = totalEfectivoExpenses + totalTransferenciaExpenses;
 
-    // Solo restamos de la caja física las compras pagadas con plata del negocio (no de tu bolsillo)
+    // Solo restamos de la caja física las compras pagadas con plata del negocio (no personal ni ingresos en $0)
     const entriesCash = (stockEntries || []).reduce(
       (acc, e) => {
         const ef = Number(e.paidEfectivo) || 0;
@@ -200,7 +200,14 @@ export function useAppData() {
         const total = Number(e.totalCost) || ef + tr;
         acc.totalInvested += total;
 
-        if (e.paymentSource === 'bolsillo') return acc;
+        if (
+          e.paymentSource === 'personal' ||
+          e.paymentSource === 'bolsillo' ||
+          e.paymentSource === 'sin_costo' ||
+          total <= 0
+        ) {
+          return acc;
+        }
         if (e.paymentSource === 'mixto' && e.montoCajaDescontado !== undefined && total > 0) {
           const ratio = Math.min(1, Math.max(0, Number(e.montoCajaDescontado) / total));
           acc.ef += ef * ratio;

@@ -479,10 +479,10 @@ export default function App() {
     const efct = parseFloat(entryEfectivoInput) || 0;
     const transf = parseFloat(entryTransferenciaInput) || 0;
     const totalCost = efct + transf;
-    if (totalCost <= 0) return;
+    if (totalCost < 0) return;
 
-    const paymentSource = extraData?.paymentSource || 'caja';
-    const montoCaja = extraData?.montoCaja !== undefined ? extraData.montoCaja : totalCost;
+    const paymentSource = totalCost === 0 ? 'sin_costo' : (extraData?.paymentSource || 'caja');
+    const montoCaja = totalCost === 0 ? 0 : (extraData?.montoCaja !== undefined ? extraData.montoCaja : totalCost);
 
     try {
       const lastIngNum = parseInt(localStorage.getItem('benga_last_ing_num') || '8163', 10);
