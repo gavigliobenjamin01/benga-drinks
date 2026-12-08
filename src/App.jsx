@@ -8,7 +8,7 @@ import {
   deleteDoc
 } from 'firebase/firestore';
 import { db } from "./firebase";
-import { formatCurrency, formatPromoDescription } from "./utils";
+import { formatCurrency, formatPromoDescription, syncDetailDescriptionPrices } from "./utils";
 
 // Custom Hook
 import { useAppData } from "./hooks/useAppData";
@@ -461,13 +461,21 @@ export default function App() {
 
     try {
       if (editingPromo) {
+        const finalPrice = !isNaN(parsedPrice) ? parsedPrice : editingPromo.price;
+        const syncedDetailDesc = syncDetailDescriptionPrices(
+          editingPromo.detailDescription || '',
+          promoItems,
+          products,
+          finalPrice
+        );
+
         await updateDoc(doc(db, 'promos', editingPromo.id), {
           name: fd.get('name') || editingPromo.name,
           type: fd.get('type') || editingPromo.type,
           imageUrl: fd.get('imageUrl') ?? editingPromo.imageUrl ?? '',
-          price: !isNaN(parsedPrice) ? parsedPrice : editingPromo.price,
+          price: finalPrice,
           description: promoDescription || fd.get('description') || editingPromo.description || '',
-          detailDescription: editingPromo.detailDescription || '',
+          detailDescription: syncedDetailDesc,
           items: promoItems
         });
         notify('✏️ Promoción actualizada');

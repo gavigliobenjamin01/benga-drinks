@@ -131,3 +131,68 @@ export const formatPromoDescription = (promoItems = [], products = [], promoPric
     })
     .join(' + ');
 };
+export const syncDetailDescriptionPrices = (
+  detailDescription = '',
+  promoItems = [],
+  products = [],
+  promoPrice = 0
+) => {
+  if (!detailDescription || !detailDescription.trim()) return detailDescription || '';
+
+  const breakdown = calculatePromoItemPrices(promoItems, products, promoPrice);
+  const numericPromoPrice = parseFloat(promoPrice) || 0;
+  if (breakdown.length === 0 || (numericPromoPrice <= 0 && !breakdown.some((it) => it.isManual))) {
+    return detailDescription;
+  }
+
+  const generatedLines = breakdown.map((item) => {
+    const unitVal = item.qty > 1 ? Math.round(item.unitPrice) : Math.round(item.allocatedTotal);
+    const suffix = item.qty > 1 ? ' c/u' : '';
+    return `• ${item.qty}x ${item.name} x $ ${unitVal.toLocaleString('es-AR')}${suffix}`;
+  });
+
+  const lines = detailDescription.split('\n');
+  const headerIdx = lines.findIndex((line) => /incluye/i.test(line));
+
+  if (headerIdx !== -1) {
+    let endIdx = headerIdx + 1;
+    while (
+      endIdx < lines.length &&
+      lines[endIdx].trim() !== '' &&
+      /^\s*([•\-*]|\d+\s*x\b)/i.test(lines[endIdx])
+    ) {
+      endIdx++;
+    }
+
+    const blockLines = lines.slice(headerIdx + 1, endIdx);
+    // Conserva líneas sin precio como "• 1x Jarra 1L + Hielo"
+    const extraNonPricedLines = blockLines.filter((line) => !/\$/.test(line));
+
+    return [
+      ...lines.slice(0, headerIdx + 1),
+      ...generatedLines,
+      ...extraNonPricedLines,
+      ...lines.slice(endIdx)
+    ].join('\n');
+  }
+
+  // Respaldo si alguna ficha no tiene el título "¿Qué incluye..."
+  const firstPricedIdx = lines.findIndex((line) => /^\s*[•\-*]\s*\d+\s*x\b.*\$/i.test(line));
+  if (firstPricedIdx !== -1) {
+    let lastPricedIdx = firstPricedIdx;
+    while (
+      lastPricedIdx + 1 < lines.length &&
+      /^\s*[•\-*]\s*\d+\s*x\b.*\$/i.test(lines[lastPricedIdx + 1])
+    ) {
+      lastPricedIdx++;
+    }
+
+    return [
+      ...lines.slice(0, firstPricedIdx),
+      ...generatedLines,
+      ...lines.slice(lastPricedIdx + 1)
+    ].join('\n');
+  }
+
+  return detailDescription;
+};

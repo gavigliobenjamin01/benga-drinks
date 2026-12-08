@@ -23,7 +23,7 @@ import {
   Link2,
   Filter
 } from 'lucide-react';
-import { formatCurrency, formatPromoDescription } from "../../utils";
+import { formatCurrency, formatPromoDescription, syncDetailDescriptionPrices } from "../../utils";
 
 const getOptimizedImageUrl = (url) => {
   if (!url || typeof url !== 'string') return '';
@@ -107,9 +107,18 @@ export default function SalesTab({
     });
   };
 
-  const openSteamDetailModal = (item) => {
-    setSteamDetailItem(item);
-    setSteamDescInput(item.detailDescription || '');
+ const openSteamDetailModal = (item) => {
+    const syncedDesc = item.isPromo
+      ? syncDetailDescriptionPrices(
+          item.detailDescription || '',
+          item.items || item.raw?.items || [],
+          products,
+          item.price || item.comboPrice || 0
+        )
+      : item.detailDescription || '';
+
+    setSteamDetailItem({ ...item, detailDescription: syncedDesc });
+    setSteamDescInput(syncedDesc);
     setSelectedRelatedIds(item.relatedPromoIds || item.raw?.relatedPromoIds || []);
     setIsEditingSteamDesc(false);
   };
