@@ -1,6 +1,6 @@
-import React from 'react';
-import { X, Image as ImageIcon, Plus, Trash2, TrendingUp, Pencil } from 'lucide-react';
-import { formatCurrency, formatPromoDescription } from '../../utils';
+import React, { useState } from 'react';
+import { X, Image as ImageIcon, Plus, Trash2, TrendingUp, Pencil, RotateCcw } from 'lucide-react';
+import { formatCurrency, formatPromoDescription, calculatePromoItemPrices } from '../../utils';
 
 export default function PromoModal({
   isOpen,
@@ -17,8 +17,13 @@ export default function PromoModal({
   setSelectedProdForPromo,
   onAddProductToPromo,
   onUpdatePromoItemQty,
-  onRemoveProductFromPromo
+  onRemoveProductFromPromo,
+  onUpdatePromoItemPrice,
+  onResetPromoItemPrices
 }) {
+  const [editingPriceId, setEditingPriceId] = useState(null);
+  const [editingPriceVal, setEditingPriceVal] = useState('');
+
   if (!isOpen) return null;
   const isEditing = Boolean(editingPromo);
 
@@ -30,27 +35,56 @@ export default function PromoModal({
 
   const currentPromoPrice = parseFloat(promoPriceInput) || 0;
   const currentPromoProfit = currentPromoPrice - currentPromoCost;
-  const currentPromoMarginPct = currentPromoCost > 0 ? Math.round((currentPromoProfit / currentPromoCost) * 100) : 0;
+  const currentPromoMarginPct =
+    currentPromoCost > 0 ? Math.round((currentPromoProfit / currentPromoCost) * 100) : 0;
+
+  const itemPriceBreakdown = calculatePromoItemPrices(promoItems, products, currentPromoPrice);
+  const hasManualPrices = promoItems.some(
+    (it) => it.customUnitPrice !== undefined && it.customUnitPrice !== null
+  );
+  const manualTotalSum = itemPriceBreakdown.reduce(
+    (acc, it) => (it.isManual ? acc + it.allocatedTotal : acc),
+    0
+  );
+  const manualExceedsTotal = currentPromoPrice > 0 && manualTotalSum > currentPromoPrice;
 
   return (
     <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div className="bg-slate-900 border border-slate-800 w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center border-b border-slate-800 pb-3">
           <h3 className="font-bold text-base text-white flex items-center gap-2">
-            {isEditing ? <><Pencil className="w-4 h-4 text-fuchsia-400" /> Modificar Promoción</> : 'Nueva Promoción'}
+            {isEditing ? (
+              <>
+                <Pencil className="w-4 h-4 text-fuchsia-400" /> Modificar Promoción
+              </>
+            ) : (
+              'Nueva Promoción'
+            )}
           </h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+          <button onClick={onClose} className="text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         <form onSubmit={onSubmit} className="space-y-3 text-xs">
           <div>
             <label className="text-slate-400 block mb-1">Nombre de Promo:</label>
-            <input required name="name" defaultValue={editingPromo?.name || ''} placeholder="Ej: Combo Fernet + Coca" className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white" />
+            <input
+              required
+              name="name"
+              defaultValue={editingPromo?.name || ''}
+              placeholder="Ej: Combo Fernet + Coca"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white"
+            />
           </div>
 
           <div>
             <label className="text-slate-400 block mb-1">Tipo de Promo:</label>
-            <select name="type" defaultValue={editingPromo?.type || 'pack'} className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white">
+            <select
+              name="type"
+              defaultValue={editingPromo?.type || 'pack'}
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white"
+            >
               <option value="pack">Pack / Combo de varios productos</option>
               <option value="discount">Descuento especial (%)</option>
               <option value="custom">2x1 / Regalo / Especial</option>
@@ -79,7 +113,9 @@ export default function PromoModal({
               >
                 <option value="">Seleccionar producto...</option>
                 {products.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name} ({p.brand})</option>
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.brand})
+                  </option>
                 ))}
               </select>
               <button
@@ -97,25 +133,121 @@ export default function PromoModal({
 
             {promoItems.length > 0 && (
               <div className="space-y-1.5 pt-2 border-t border-slate-800/80">
-                <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Productos incluidos:</span>
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">
+                    Productos incluidos (precio unitario):
+                  </span>
+                  {hasManualPrices && onResetPromoItemPrices && (
+                    <button
+                      type="button"
+                      onClick={onResetPromoItemPrices}
+                      className="text-[10px] text-fuchsia-400 hover:text-fuchsia-300 font-bold flex items-center gap-1"
+                      title="Volver al reparto automático proporcional"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Auto
+                    </button>
+                  )}
+                </div>
+
                 {promoItems.map((item) => {
                   const prod = products.find((p) => p.id === item.productId);
+                  const priceInfo = itemPriceBreakdown.find((p) => p.productId === item.productId);
+                  const isManual =
+                    item.customUnitPrice !== undefined && item.customUnitPrice !== null;
+                  const isEditingThis = editingPriceId === item.productId;
+                  const displayPrice = isEditingThis
+                    ? editingPriceVal
+                    : priceInfo
+                    ? String(Math.round(priceInfo.unitPrice))
+                    : '';
+
                   return (
-                    <div key={item.productId} className="flex items-center justify-between bg-slate-900 px-2.5 py-1.5 rounded-xl text-slate-200">
-                      <span className="font-medium truncate pr-2">{prod ? prod.name : 'Producto'}</span>
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center gap-1 bg-slate-950 px-2 py-0.5 rounded-lg border border-slate-800">
-                          <button type="button" onClick={() => onUpdatePromoItemQty(item.productId, -1)} className="text-slate-400 hover:text-white font-bold">-</button>
-                          <span className="font-mono text-white px-1">{item.quantity}</span>
-                          <button type="button" onClick={() => onUpdatePromoItemQty(item.productId, 1)} className="text-slate-400 hover:text-white font-bold">+</button>
+                    <div
+                      key={item.productId}
+                      className="flex items-center justify-between gap-2 bg-slate-900 px-2.5 py-1.5 rounded-xl text-slate-200"
+                    >
+                      <span className="font-medium truncate flex-1 min-w-0">
+                        {prod ? prod.name : 'Producto'}
+                      </span>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {/* PRECIO UNITARIO EDITABLE CON AJUSTE AUTOMÁTICO */}
+                        <div
+                          className={`flex items-center bg-slate-950 rounded-lg border px-1.5 py-0.5 ${
+                            isManual
+                              ? 'border-fuchsia-500/70'
+                              : 'border-slate-800 focus-within:border-fuchsia-500/70'
+                          }`}
+                          title={
+                            isManual
+                              ? 'Precio fijado manualmente'
+                              : 'Se ajusta automáticamente al resto del combo'
+                          }
+                        >
+                          <span className="text-[10px] text-slate-500 mr-0.5">$</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={displayPrice}
+                            onFocus={() => {
+                              setEditingPriceId(item.productId);
+                              setEditingPriceVal(
+                                priceInfo ? String(Math.round(priceInfo.unitPrice)) : ''
+                              );
+                            }}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setEditingPriceVal(val);
+                              if (onUpdatePromoItemPrice) {
+                                onUpdatePromoItemPrice(item.productId, val);
+                              }
+                            }}
+                            onBlur={() => {
+                              setEditingPriceId(null);
+                              setEditingPriceVal('');
+                            }}
+                            className={`w-16 bg-transparent font-mono text-[11px] font-bold text-right focus:outline-none ${
+                              isManual ? 'text-fuchsia-300' : 'text-emerald-300'
+                            }`}
+                          />
                         </div>
-                        <button type="button" onClick={() => onRemoveProductFromPromo(item.productId)} className="text-red-400 hover:text-red-300">
+
+                        <div className="flex items-center gap-1 bg-slate-950 px-2 py-0.5 rounded-lg border border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => onUpdatePromoItemQty(item.productId, -1)}
+                            className="text-slate-400 hover:text-white font-bold"
+                          >
+                            -
+                          </button>
+                          <span className="font-mono text-white px-1">{item.quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => onUpdatePromoItemQty(item.productId, 1)}
+                            className="text-slate-400 hover:text-white font-bold"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onRemoveProductFromPromo(item.productId)}
+                          className="text-red-400 hover:text-red-300"
+                        >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </div>
                   );
                 })}
+
+                {manualExceedsTotal && (
+                  <p className="text-[10px] text-amber-400 pt-0.5">
+                    ⚠️ El precio fijado ({formatCurrency(manualTotalSum)}) supera el precio final del combo ({formatCurrency(currentPromoPrice)}).
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -126,7 +258,7 @@ export default function PromoModal({
               required
               type="number"
               step="any"
-              placeholder="Ej: 5000"
+              placeholder="Ej: 24000"
               value={promoPriceInput}
               onChange={(e) => {
                 const newPrice = e.target.value;
@@ -141,7 +273,9 @@ export default function PromoModal({
             <div className="bg-slate-950 p-3.5 rounded-2xl border border-emerald-500/40 space-y-2">
               <div className="flex justify-between items-center text-xs text-slate-400">
                 <span>Costo total productos del combo:</span>
-                <span className="font-mono text-white font-bold">{formatCurrency(currentPromoCost)}</span>
+                <span className="font-mono text-white font-bold">
+                  {formatCurrency(currentPromoCost)}
+                </span>
               </div>
               <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-800">
                 <span className="text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1">
@@ -175,11 +309,18 @@ export default function PromoModal({
 
           <div className="flex gap-2 pt-2">
             {isEditing && (
-              <button type="button" onClick={onClose} className="flex-1 bg-slate-800 text-slate-300 font-bold py-3 rounded-xl">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 bg-slate-800 text-slate-300 font-bold py-3 rounded-xl"
+              >
                 Cancelar
               </button>
             )}
-            <button type="submit" className="flex-1 bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold py-3 rounded-xl transition shadow-lg shadow-fuchsia-500/20">
+            <button
+              type="submit"
+              className="flex-1 bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold py-3 rounded-xl transition shadow-lg shadow-fuchsia-500/20"
+            >
               {isEditing ? 'Guardar Cambios' : 'Guardar Promoción'}
             </button>
           </div>

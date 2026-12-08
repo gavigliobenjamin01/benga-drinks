@@ -408,6 +408,50 @@ export default function App() {
   const handleRemoveProductFromPromo = (productId) => {
     handleUpdatePromoItems(promoItems.filter((item) => item.productId !== productId));
   };
+  const handleUpdatePromoItemPrice = (productId, rawPrice) => {
+    const isCleared = rawPrice === '' || rawPrice === null || rawPrice === undefined;
+    const parsed = parseFloat(rawPrice);
+    const validNum = !isCleared && !isNaN(parsed) && parsed >= 0 ? parsed : null;
+
+    const updated = promoItems.map((item) => {
+      if (item.productId === productId) {
+        const { customUnitPrice, ...rest } = item;
+        return validNum !== null ? { ...rest, customUnitPrice: validNum } : rest;
+      }
+      return item;
+    });
+
+    // Si todos los productos quedaron fijos, libera otro para que se ajuste automático al total
+    if (validNum !== null && updated.length > 1) {
+      const hasAutoItem = updated.some(
+        (it) =>
+          it.productId !== productId &&
+          (it.customUnitPrice === undefined || it.customUnitPrice === null)
+      );
+
+      if (!hasAutoItem) {
+        const targetIdx =
+          updated.length === 2
+            ? updated.findIndex((it) => it.productId !== productId)
+            : [...updated]
+                .map((it, i) => ({ it, i }))
+                .reverse()
+                .find(({ it }) => it.productId !== productId)?.i;
+
+        if (targetIdx !== undefined && targetIdx >= 0) {
+          const { customUnitPrice, ...rest } = updated[targetIdx];
+          updated[targetIdx] = rest;
+        }
+      }
+    }
+
+    handleUpdatePromoItems(updated);
+  };
+
+  const handleResetPromoItemPrices = () => {
+    const cleaned = promoItems.map(({ customUnitPrice, ...rest }) => rest);
+    handleUpdatePromoItems(cleaned);
+  };
 
   // GUARDA O ACTUALIZA PROMOS SIN PISAR NI BORRAR 'detailDescription'
   const handlePromoSubmit = async (e) => {
@@ -701,6 +745,8 @@ export default function App() {
         onAddProductToPromo={handleAddProductToPromo}
         onUpdatePromoItemQty={handleUpdatePromoItemQty}
         onRemoveProductFromPromo={handleRemoveProductFromPromo}
+        onUpdatePromoItemPrice={handleUpdatePromoItemPrice}
+        onResetPromoItemPrices={handleResetPromoItemPrices}
       />
       
       <ClientModal isOpen={showClientModal} onClose={() => setShowClientModal(false)} onSubmit={handleClientSubmit} />
