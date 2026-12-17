@@ -9,7 +9,14 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { db } from "./firebase";
-import { formatCurrency, formatPromoDescription, syncDetailDescriptionPrices } from "./utils";
+import {
+  formatCurrency,
+  formatPromoDescription,
+  syncDetailDescriptionPrices,
+  getPromoNumber,
+  getNextPromoName,
+  buildOrganizedPromosPlan
+} from "./utils";
 
 // Custom Hook
 import { useAppData } from "./hooks/useAppData";
