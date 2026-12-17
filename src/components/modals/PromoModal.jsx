@@ -1,14 +1,21 @@
-import React, { useState } from 'react';
-import { X, Image as ImageIcon, Plus, Trash2, TrendingUp, Pencil, RotateCcw } from 'lucide-react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { X, Image as ImageIcon, Plus, Trash2, TrendingUp, Pencil, RotateCcw, Search } from 'lucide-react';
 import { formatCurrency, formatPromoDescription, calculatePromoItemPrices } from '../../utils';
+
+const normalizeText = (str = '') =>
+  str
+    .toString()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 
 export default function PromoModal({
   isOpen,
   editingPromo,
   onClose,
   onSubmit,
-  products,
-  promoItems,
+  products = [],
+  promoItems = [],
   promoPriceInput,
   setPromoPriceInput,
   promoDescription,
@@ -24,8 +31,44 @@ export default function PromoModal({
   const [editingPriceId, setEditingPriceId] = useState(null);
   const [editingPriceVal, setEditingPriceVal] = useState('');
 
+  // Estados del buscador rápido de productos
+  const [productSearch, setProductSearch] = useState('');
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filteredProducts = useMemo(() => {
+    const term = normalizeText(productSearch.trim());
+    const sorted = [...products].sort((a, b) =>
+      (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })
+    );
+    if (!term) return sorted;
+
+    return sorted.filter((p) => {
+      const searchable = normalizeText(`${p.name || ''} ${p.brand || ''} ${p.category || ''}`);
+      return searchable.includes(term);
+    });
+  }, [products, productSearch]);
+
   if (!isOpen) return null;
   const isEditing = Boolean(editingPromo);
+
+  const handleSelectProduct = (prodId) => {
+    if (!prodId) return;
+    onAddProductToPromo(prodId);
+    setProductSearch('');
+    if (setSelectedProdForPromo) setSelectedProdForPromo('');
+    setIsDropdownOpen(false);
+  };
 
   const currentPromoCost = promoItems.reduce((acc, item) => {
     const p = products.find((prod) => prod.id === item.productId);
@@ -105,30 +148,88 @@ export default function PromoModal({
 
           <div className="bg-slate-950/70 p-3 rounded-2xl border border-slate-800 space-y-2">
             <label className="text-fuchsia-400 font-bold block">Agregar productos del Inventario:</label>
-            <div className="flex gap-2">
-              <select
-                value={selectedProdForPromo}
-                onChange={(e) => setSelectedProdForPromo(e.target.value)}
-                className="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-2 text-white text-xs"
-              >
-                <option value="">Seleccionar producto...</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.brand})
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!selectedProdForPromo) return;
-                  onAddProductToPromo(selectedProdForPromo);
-                  setSelectedProdForPromo('');
-                }}
-                className="bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1"
-              >
-                <Plus className="w-4 h-4 stroke-[3]" /> Agregar
-              </button>
+
+            {/* BUSCADOR RÁPIDO CON LISTA DESPLEGABLE */}
+            <div ref={dropdownRef} className="relative">
+              <div className="relative flex items-center">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                <input
+                  type="text"
+                  value={productSearch}
+                  onFocus={() => setIsDropdownOpen(true)}
+                  onChange={(e) => {
+                    setProductSearch(e.target.value);
+                    setIsDropdownOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (filteredProducts.length > 0) {
+                        handleSelectProduct(filteredProducts[0].id);
+                      }
+                    } else if (e.key === 'Escape') {
+                      setIsDropdownOpen(false);
+                    }
+                  }}
+                  placeholder="Escribí para buscar (ej: Fernet, Coca, Speed)..."
+                  className="w-full bg-slate-900 border border-slate-800 focus:border-fuchsia-500 rounded-xl pl-8 pr-8 py-2 text-white text-xs placeholder-slate-500 focus:outline-none transition"
+                />
+                {productSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductSearch('');
+                      setIsDropdownOpen(true);
+                    }}
+                    className="absolute right-2.5 text-slate-400 hover:text-white"
+                    title="Limpiar búsqueda"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {isDropdownOpen && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-slate-950 border border-fuchsia-500/40 rounded-xl shadow-2xl max-h-48 overflow-y-auto z-30 divide-y divide-slate-800/60">
+                  {filteredProducts.length === 0 ? (
+                    <div className="p-3 text-center text-slate-500 text-[11px]">
+                      No se encontró ningún producto con "{productSearch}".
+                    </div>
+                  ) : (
+                    filteredProducts.map((p) => {
+                      const existingInPromo = promoItems.find((it) => it.productId === p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => handleSelectProduct(p.id)}
+                          className="w-full px-3 py-2 text-left hover:bg-fuchsia-500/15 transition flex items-center justify-between gap-2 group"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="text-slate-100 font-semibold group-hover:text-fuchsia-300 block truncate">
+                              {p.name}
+                            </span>
+                            <span className="text-[10px] text-slate-500 block truncate">
+                              {p.brand || p.category || 'Sin marca'} • Stock: {p.stock ?? 0}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {existingInPromo && (
+                              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/30">
+                                x{existingInPromo.quantity}
+                              </span>
+                            )}
+                            <span className="w-5 h-5 rounded-lg bg-slate-800 group-hover:bg-fuchsia-500 group-hover:text-slate-950 text-slate-300 flex items-center justify-center transition">
+                              <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </div>
 
             {promoItems.length > 0 && (
