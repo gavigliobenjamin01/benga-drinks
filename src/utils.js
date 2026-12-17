@@ -196,3 +196,116 @@ export const syncDetailDescriptionPrices = (
 
   return detailDescription;
 };
+export const getPromoNumber = (name = '') => {
+  const match = String(name || '').trim().match(/^(?:promo|combo)\s*#?\s*(\d+)$/i);
+  return match ? parseInt(match[1], 10) : null;
+};
+
+export const getNextPromoName = (promos = []) => {
+  const nums = (promos || [])
+    .map((p) => getPromoNumber(p.name))
+    .filter((n) => n !== null);
+  const nextNum = nums.length > 0 ? Math.max(...nums) + 1 : 1;
+  return `PROMO ${nextNum}`;
+};
+
+export const getPromoFirstWord = (promo, products = []) => {
+  let rawName = '';
+
+  const firstItem = (promo?.items || [])[0];
+  if (firstItem) {
+    const targetId = firstItem.productId || firstItem.id;
+    const prod = (products || []).find(
+      (p) =>
+        p.id === targetId ||
+        (p.name && firstItem.name && p.name.toLowerCase() === firstItem.name.toLowerCase())
+    );
+    rawName = prod?.name || firstItem.name || '';
+  }
+
+  if (!rawName && promo?.description) {
+    rawName = promo.description.split('+')[0] || '';
+  }
+
+  // Quitamos cantidades iniciales como "1x " o "2x " y tomamos solo la primera palabra
+  const cleaned = rawName
+    .replace(/^\s*\d+\s*x\s*/i, '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+
+  const firstWord = cleaned.split(/[\s/\-+().,]+/).filter(Boolean)[0];
+  return firstWord || 'OTROS';
+};
+
+export const buildOrganizedPromosPlan = (promos = [], products = []) => {
+  const getFirstProductName = (promo) => {
+    const firstItem = (promo?.items || [])[0];
+    if (firstItem) {
+      const targetId = firstItem.productId || firstItem.id;
+      const prod = (products || []).find((p) => p.id === targetId);
+      if (prod?.name) return prod.name;
+      if (firstItem.name) return firstItem.name;
+    }
+    return (promo?.description || promo?.name || '').replace(/^\s*\d+\s*x\s*/i, '').trim();
+  };
+
+  const groupsMap = new Map();
+
+  (promos || []).forEach((promo) => {
+    const word = getPromoFirstWord(promo, products);
+    const currentNum = getPromoNumber(promo.name);
+    const sortNum = currentNum !== null ? currentNum : 999999;
+
+    if (!groupsMap.has(word)) {
+      groupsMap.set(word, { word, minNum: sortNum, items: [] });
+    }
+    const group = groupsMap.get(word);
+    if (sortNum < group.minNum) group.minNum = sortNum;
+    group.items.push({
+      promo,
+      sortNum,
+      firstProdName: getFirstProductName(promo)
+    });
+  });
+
+  // Ordenamos los grupos según el primer número en que aparece cada bebida
+  const sortedGroups = Array.from(groupsMap.values()).sort(
+    (a, b) => a.minNum - b.minNum || a.word.localeCompare(b.word, 'es')
+  );
+
+  const orderedPromos = [];
+  const groupsSummary = [];
+  const changes = [];
+  let counter = 1;
+
+  sortedGroups.forEach((group) => {
+    // Dentro de cada grupo, juntamos primero sabores iguales y luego por número actual
+    group.items.sort(
+      (a, b) =>
+        a.firstProdName.localeCompare(b.firstProdName, 'es', { sensitivity: 'base' }) ||
+        a.sortNum - b.sortNum
+    );
+
+    const fromNum = counter;
+    group.items.forEach(({ promo }) => {
+      const newName = `PROMO ${counter}`;
+      orderedPromos.push({ ...promo, suggestedName: newName, groupWord: group.word });
+      if (promo.name !== newName) {
+        changes.push({ id: promo.id, oldName: promo.name, newName });
+      }
+      counter++;
+    });
+    const toNum = counter - 1;
+
+    groupsSummary.push({
+      word: group.word,
+      count: group.items.length,
+      fromNum,
+      toNum
+    });
+  });
+
+  return { orderedPromos, groupsSummary, changes };
+};

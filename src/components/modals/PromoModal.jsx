@@ -12,6 +12,7 @@ const normalizeText = (str = '') =>
 export default function PromoModal({
   isOpen,
   editingPromo,
+  suggestedPromoName = '',
   onClose,
   onSubmit,
   products = [],
@@ -115,8 +116,8 @@ export default function PromoModal({
             <input
               required
               name="name"
-              defaultValue={editingPromo?.name || ''}
-              placeholder="Ej: Combo Fernet + Coca"
+              defaultValue={editingPromo?.name || suggestedPromoName || ''}
+              placeholder="Ej: PROMO 32"
               className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-white"
             />
           </div>

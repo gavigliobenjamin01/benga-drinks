@@ -5,7 +5,8 @@ import {
   setDoc,
   addDoc,
   updateDoc,
-  deleteDoc
+  deleteDoc,
+  writeBatch
 } from 'firebase/firestore';
 import { db } from "./firebase";
 import { formatCurrency, formatPromoDescription, syncDetailDescriptionPrices } from "./utils";
@@ -96,6 +97,7 @@ export default function App() {
       (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' })
     );
   }, [products, inventoryCategoryFilter]);
+  const suggestedPromoName = useMemo(() => getNextPromoName(promos), [promos]);
 
   // RESET Y APERTURA DE MODALES
   const resetProductInputs = () => {
@@ -502,8 +504,50 @@ export default function App() {
   };
 
   const handleDeletePromo = async (promoId) => {
-    await deleteDoc(doc(db, 'promos', promoId));
-    notify('🗑️ Promoción eliminada');
+    try {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'promos', promoId));
+
+      // Renumera automáticamente las promos restantes sin dejar huecos
+      const remainingNumbered = promos
+        .filter((p) => p.id !== promoId && getPromoNumber(p.name) !== null)
+        .sort((a, b) => getPromoNumber(a.name) - getPromoNumber(b.name));
+
+      remainingNumbered.forEach((p, idx) => {
+        const prefix = /^combo\b/i.test(p.name || '') ? 'COMBO' : 'PROMO';
+        const newName = `${prefix} ${idx + 1}`;
+        if (p.name !== newName) {
+          batch.update(doc(db, 'promos', p.id), { name: newName });
+        }
+      });
+
+      await batch.commit();
+      notify('🗑️ Promoción eliminada y numeración actualizada');
+    } catch (err) {
+      console.error(err);
+      notify('⚠️ Error al eliminar la promoción');
+    }
+  };
+
+  const handleOrganizePromos = async () => {
+    try {
+      const { changes } = buildOrganizedPromosPlan(promos, products);
+      if (changes.length === 0) {
+        notify('✅ Todas tus promos ya están agrupadas y numeradas');
+        return;
+      }
+
+      const batch = writeBatch(db);
+      changes.forEach(({ id, newName }) => {
+        batch.update(doc(db, 'promos', id), { name: newName });
+      });
+
+      await batch.commit();
+      notify(`✨ ${changes.length} promos agrupadas y renumeradas por primera palabra`);
+    } catch (err) {
+      console.error(err);
+      notify('⚠️ Error al reorganizar las promociones');
+    }
   };
 
   const togglePromoActive = async (id) => {
@@ -686,7 +730,8 @@ export default function App() {
             openCreatePromoModal={openCreatePromoModal}
             openEditPromoModal={openEditPromoModal}
             handleDeletePromo={handleDeletePromo} togglePromoActive={togglePromoActive}
-          />
+         onOrganizePromos={handleOrganizePromos}
+            />
         )}
         {activeTab === 'stock_entry' && (
           <StockEntryTab
@@ -740,6 +785,7 @@ export default function App() {
         key={`promo-modal-${editingPromo ? editingPromo.id : 'new'}-${modalKeyCounter}`}
         isOpen={showPromoModal}
         editingPromo={editingPromo}
+        suggestedPromoName={suggestedPromoName}
         onClose={resetPromoInputs}
         onSubmit={handlePromoSubmit}
         products={products}

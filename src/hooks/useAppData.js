@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, doc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { getPromoNumber } from '../utils';
 
 export function useAppData() {
   const [products, setProducts] = useState([]);
@@ -15,7 +16,18 @@ export function useAppData() {
 
   useEffect(() => {
     const unsubProducts = onSnapshot(collection(db, 'products'), (s) => setProducts(s.docs.map(d => ({ ...d.data(), id: d.id }))));
-    const unsubPromos = onSnapshot(collection(db, 'promos'), (s) => setPromos(s.docs.map(d => ({ ...d.data(), id: d.id }))));
+const unsubPromos = onSnapshot(collection(db, 'promos'), (s) => {
+      const list = s.docs.map(d => ({ ...d.data(), id: d.id }));
+      list.sort((a, b) => {
+        const numA = getPromoNumber(a.name);
+        const numB = getPromoNumber(b.name);
+        if (numA !== null && numB !== null) return numA - numB;
+        if (numA !== null) return -1;
+        if (numB !== null) return 1;
+        return (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' });
+      });
+      setPromos(list);
+    });
     const unsubClients = onSnapshot(collection(db, 'clients'), (s) => setClients(s.docs.map(d => ({ ...d.data(), id: d.id }))));
     const unsubSales = onSnapshot(collection(db, 'sales'), (s) => {
       const list = s.docs.map(d => ({ ...d.data(), id: d.id }));

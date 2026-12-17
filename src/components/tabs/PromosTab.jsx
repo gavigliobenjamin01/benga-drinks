@@ -1,6 +1,21 @@
-import React from 'react';
-import { Plus, Pencil, Trash2, Power, Sparkles, TrendingUp } from 'lucide-react';
-import { formatCurrency, formatPromoDescription } from "../../utils";
+import React, { useState, useMemo } from 'react';
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Power,
+  Sparkles,
+  TrendingUp,
+  Layers,
+  ArrowDownUp,
+  CheckCircle2
+} from 'lucide-react';
+import {
+  formatCurrency,
+  formatPromoDescription,
+  buildOrganizedPromosPlan,
+  getPromoFirstWord
+} from "../../utils";
 
 // Genera el desglose proporcional exacto en base al precio total del combo
 const getComboItemsText = (promo, productsList = []) => {
@@ -18,8 +33,38 @@ export default function PromosTab({
   openCreatePromoModal,
   openEditPromoModal,
   handleDeletePromo,
-  togglePromoActive
+  togglePromoActive,
+  onOrganizePromos
 }) {
+  const [selectedGroup, setSelectedGroup] = useState('TODAS');
+  const [isOrganizing, setIsOrganizing] = useState(false);
+
+  // Recuento automático por primera palabra del primer producto y plan de renumeración
+  const { groupsSummary, changes } = useMemo(
+    () => buildOrganizedPromosPlan(promos, products),
+    [promos, products]
+  );
+
+  const activeGroup =
+    selectedGroup === 'TODAS' || groupsSummary.some((g) => g.word === selectedGroup)
+      ? selectedGroup
+      : 'TODAS';
+
+  const displayedPromos = useMemo(() => {
+    if (activeGroup === 'TODAS') return promos;
+    return promos.filter((promo) => getPromoFirstWord(promo, products) === activeGroup);
+  }, [promos, products, activeGroup]);
+
+  const handleOrganizeClick = async () => {
+    if (!onOrganizePromos || isOrganizing) return;
+    setIsOrganizing(true);
+    try {
+      await onOrganizePromos();
+    } finally {
+      setIsOrganizing(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* ENCABEZADO */}
@@ -29,32 +74,119 @@ export default function PromosTab({
             <Sparkles className="w-5 h-5 text-fuchsia-400" /> Promociones & Combos
           </h2>
           <p className="text-xs text-slate-400">
-            Creá combos especiales y calculá la ganancia de cada oferta.
+            Creá combos especiales, agrupalos por bebida principal y mantené la numeración siempre seguida.
           </p>
         </div>
-        <button
-          onClick={openCreatePromoModal}
-          className="bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold px-4 py-2.5 rounded-2xl text-xs transition shadow-lg shadow-fuchsia-500/20 flex items-center gap-2"
-        >
-          <Plus className="w-4 h-4 stroke-[3]" /> Nueva Promo
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {promos.length > 0 && onOrganizePromos && (
+            <button
+              type="button"
+              onClick={handleOrganizeClick}
+              disabled={isOrganizing || changes.length === 0}
+              className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition flex items-center gap-2 border ${
+                changes.length === 0
+                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 cursor-default'
+                  : 'bg-slate-800 hover:bg-slate-700 text-fuchsia-300 border-fuchsia-500/40'
+              }`}
+              title="Agrupa las promos por la primera palabra del producto principal y les asigna números seguidos"
+            >
+              {changes.length === 0 ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" /> Ya ordenadas
+                </>
+              ) : (
+                <>
+                  <ArrowDownUp className="w-4 h-4" />
+                  {isOrganizing ? 'Ordenando...' : `Agrupar y Renumerar (${changes.length})`}
+                </>
+              )}
+            </button>
+          )}
+
+          <button
+            onClick={openCreatePromoModal}
+            className="bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold px-4 py-2.5 rounded-2xl text-xs transition shadow-lg shadow-fuchsia-500/20 flex items-center gap-2"
+          >
+            <Plus className="w-4 h-4 stroke-[3]" /> Nueva Promo
+          </button>
+        </div>
       </div>
+
+      {/* PANEL DE RECUENTO POR PRIMERA PALABRA */}
+      {promos.length > 0 && (
+        <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-3xl space-y-3 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <Layers className="w-4 h-4 text-fuchsia-400" /> Recuento por bebida principal ({promos.length} promos)
+            </span>
+            <span className="text-[11px] text-slate-400">
+              {changes.length > 0
+                ? 'Tocá "Agrupar y Renumerar" para juntar los números seguidos'
+                : 'Todas las familias están agrupadas con números corridos'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedGroup('TODAS')}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                activeGroup === 'TODAS'
+                  ? 'bg-fuchsia-500 text-slate-950 border-fuchsia-400'
+                  : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+              }`}
+            >
+              Todas ({promos.length})
+            </button>
+
+            {groupsSummary.map((group) => {
+              const rangeLabel =
+                group.fromNum === group.toNum
+                  ? `#${group.fromNum}`
+                  : `#${group.fromNum}-#${group.toNum}`;
+              const isSelected = activeGroup === group.word;
+
+              return (
+                <button
+                  key={group.word}
+                  type="button"
+                  onClick={() => setSelectedGroup(isSelected ? 'TODAS' : group.word)}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition flex items-center gap-1.5 ${
+                    isSelected
+                      ? 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/60'
+                      : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-fuchsia-500/40'
+                  }`}
+                >
+                  <span>{group.word}</span>
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded-md bg-slate-900 text-fuchsia-300 border border-slate-800">
+                    {group.count}
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-500">
+                    {rangeLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* GRILLA DE PROMOS */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {promos.length === 0 ? (
+        {displayedPromos.length === 0 ? (
           <div className="col-span-full bg-slate-900/50 border border-slate-800 rounded-3xl p-8 text-center text-slate-500 text-xs">
             No tenés promociones creadas. ¡Tocá en "Nueva Promo" para empezar!
           </div>
         ) : (
-          promos.map((promo) => {
-            // CÁLCULO DE COSTO Y GANANCIA DE LA PROMO
+          displayedPromos.map((promo) => {
             const promoCost = (promo.items || []).reduce((acc, item) => {
               const p = products.find((prod) => prod.id === item.productId);
               const cost = p ? (p.costPrice ?? p.cost ?? 0) : 0;
               return acc + cost * item.quantity;
             }, 0);
             const promoProfit = (promo.price || 0) - promoCost;
+            const groupWord = getPromoFirstWord(promo, products);
 
             return (
               <div
@@ -63,12 +195,17 @@ export default function PromosTab({
                   promo.active ? 'border-fuchsia-500/40' : 'border-slate-800 opacity-60'
                 }`}
               >
-                <div className="flex justify-between items-start">
+                <div className="flex justify-between items-start gap-2">
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-fuchsia-400 tracking-wider">
-                      {promo.type === 'pack' ? '🔥 Combo / Pack' : '✨ Descuento Especial'}
-                    </span>
-                    <h3 className="font-bold text-base text-white">{promo.name}</h3>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] uppercase font-bold text-fuchsia-400 tracking-wider">
+                        {promo.type === 'pack' ? '🔥 Combo / Pack' : '✨ Descuento Especial'}
+                      </span>
+                      <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-slate-950 text-slate-400 border border-slate-800">
+                        {groupWord}
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-base text-white mt-0.5">{promo.name}</h3>
                   </div>
                   <button
                     onClick={() => togglePromoActive(promo.id)}
